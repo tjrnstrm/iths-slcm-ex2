@@ -95,68 +95,70 @@ export default function Home() {
   const done = tasks.filter((t) => t.status === STATUS.DONE);
 
   return (
-    <>
-      <header className="mb-10 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-medium tracking-tight text-zinc-100">Tasks</h1>
-          <p className="mt-1 text-sm text-zinc-500" data-testid="task-summary">
-            {completed} of {tasks.length} completed
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          aria-label="New task"
-          title="New task"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700 text-xl leading-none text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
-        >
-          +
-        </button>
-      </header>
-
-      {actionError && (
-        <div
-          role="alert"
-          className="mb-6 flex items-start justify-between gap-4 rounded-md border border-rose-900/50 bg-rose-950/30 px-4 py-3 text-sm text-rose-300/80"
-        >
-          <span>{actionError}</span>
+    <div className="min-h-screen bg-zinc-950 text-zinc-300 antialiased">
+      <main className="mx-auto max-w-2xl px-5 py-10">
+        <header className="mb-10 flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-medium tracking-tight text-zinc-100">Tasks</h1>
+            <p className="mt-1 text-sm text-zinc-500" data-testid="task-summary">
+              {completed} of {tasks.length} completed
+            </p>
+          </div>
           <button
             type="button"
-            onClick={() => setActionError(null)}
-            aria-label="Dismiss error"
-            className="text-rose-300/60 hover:text-rose-200"
+            onClick={() => setModalOpen(true)}
+            aria-label="New task"
+            title="New task"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700 text-xl leading-none text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
           >
-            ×
+            +
           </button>
-        </div>
-      )}
+        </header>
 
-      {tasks.length === 0 ? (
-        <p className="py-12 text-center text-sm text-zinc-600">No tasks yet.</p>
-      ) : (
-        <div className="space-y-10">
-          {inProgress.length > 0 && (
-            <section aria-labelledby="in-progress-heading">
-              <h2 id="in-progress-heading" className={`${sectionHeadingClass} text-amber-500/60`}>
-                In progress · {inProgress.length}
-              </h2>
-              <TaskList label="In progress tasks" tasks={inProgress} onToggle={handleToggle} onDelete={handleDelete} />
-            </section>
-          )}
-          {done.length > 0 && (
-            <section aria-labelledby="completed-heading">
-              <h2 id="completed-heading" className={`${sectionHeadingClass} text-emerald-500/50`}>
-                Completed · {done.length}
-              </h2>
-              <TaskList label="Completed tasks" tasks={done} onToggle={handleToggle} onDelete={handleDelete} />
-            </section>
-          )}
-        </div>
-      )}
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-6 flex items-start justify-between gap-4 rounded-md border border-rose-900/50 bg-rose-950/30 px-4 py-3 text-sm text-rose-300/80"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Dismiss error"
+              className="text-rose-300/60 hover:text-rose-200"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
-      <MonitoringPanel />
+        {tasks.length === 0 ? (
+          <p className="py-12 text-center text-sm text-zinc-600">No tasks yet.</p>
+        ) : (
+          <div className="space-y-10">
+            {inProgress.length > 0 && (
+              <section aria-labelledby="in-progress-heading">
+                <h2 id="in-progress-heading" className={`${sectionHeadingClass} text-amber-500/60`}>
+                  In progress · {inProgress.length}
+                </h2>
+                <TaskList label="In progress tasks" tasks={inProgress} onToggle={handleToggle} onDelete={handleDelete} />
+              </section>
+            )}
+            {done.length > 0 && (
+              <section aria-labelledby="completed-heading">
+                <h2 id="completed-heading" className={`${sectionHeadingClass} text-emerald-500/50`}>
+                  Completed · {done.length}
+                </h2>
+                <TaskList label="Completed tasks" tasks={done} onToggle={handleToggle} onDelete={handleDelete} />
+              </section>
+            )}
+          </div>
+        )}
 
-      <TaskModal open={modalOpen} onClose={() => setModalOpen(false)} onCreate={handleCreate} />
-    </>
+        <MonitoringPanel />
+
+        <TaskModal open={modalOpen} onClose={() => setModalOpen(false)} onCreate={handleCreate} />
+      </main>
+    </div>
   );
 }
