@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
 import './index.css'
 import { router } from './router.tsx'
+import { installGlobalErrorLogging } from './lib/logger'
+
+installGlobalErrorLogging()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -9,14 +9,21 @@ import {
   type Task,
 } from "../lib/tasks";
 import { loadTasks, saveTasks } from "../lib/storage";
+import { logger } from "../lib/logger";
 import TaskModal from "./TaskModal";
 import TaskList from "./TaskList";
+
+// Read storage once when the module loads instead of inside a useState
+// initializer: React StrictMode calls initializers twice in development,
+// which would log any load error twice.
+const initialTasks = loadTasks();
 
 const sectionHeadingClass = "mb-2 text-xs font-medium uppercase tracking-wider";
 
 export default function Home() {
-  const [tasks, setTasks] = useState<Task[]>(() => loadTasks());
+  const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [modalOpen, setModalOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Save first, then update state: if saving fails, the UI never
   // shows a task that wasn't actually persisted.
@@ -25,19 +32,52 @@ export default function Home() {
     setTasks(next);
   }
 
+  // Called from the modal. Errors are re-thrown so the modal can show them.
   function handleCreate(title: string, description: string) {
-    commit(addTask(tasks, createTask(title, description)));
+    let task: Task;
+    try {
+      task = createTask(title, description);
+    } catch (err) {
+      logger.error(`Failed to create task: ${err instanceof Error ? err.message : String(err)}`, err);
+      throw err;
+    }
+
+    try {
+      commit(addTask(tasks, task));
+    } catch (err) {
+      logger.error(`Failed to save task: "${task.title}"`, err);
+      throw new Error("Could not save the task. Please try again.", { cause: err });
+    }
+    logger.info(`Task created: "${task.title}"`);
   }
 
   function handleToggle(id: string) {
     const task = tasks.find((t) => t.id === id);
     if (!task) return;
     const next = task.status === STATUS.DONE ? STATUS.IN_PROGRESS : STATUS.DONE;
-    commit(setTaskStatus(tasks, id, next));
+    try {
+      commit(setTaskStatus(tasks, id, next));
+    } catch (err) {
+      logger.error(`Failed to update task status: "${task.title}"`, err);
+      setActionError("Could not update the task. Please try again.");
+      return;
+    }
+    setActionError(null);
+    logger.info(`Task status changed to ${next}: "${task.title}"`);
   }
 
   function handleDelete(id: string) {
-    commit(deleteTask(tasks, id));
+    const task = tasks.find((t) => t.id === id);
+    if (!task) return;
+    try {
+      commit(deleteTask(tasks, id));
+    } catch (err) {
+      logger.error(`Failed to delete task: "${task.title}"`, err);
+      setActionError("Could not delete the task. Please try again.");
+      return;
+    }
+    setActionError(null);
+    logger.info(`Task deleted: "${task.title}"`);
   }
 
   const completed = countCompleted(tasks);
@@ -63,6 +103,23 @@ export default function Home() {
           +
         </button>
       </header>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="mb-6 flex items-start justify-between gap-4 rounded-md border border-rose-900/50 bg-rose-950/30 px-4 py-3 text-sm text-rose-300/80"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="text-rose-300/60 hover:text-rose-200"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {tasks.length === 0 ? (
         <p className="py-12 text-center text-sm text-zinc-600">No tasks yet.</p>
