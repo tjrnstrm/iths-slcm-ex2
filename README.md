@@ -18,6 +18,7 @@ Ett enkelt ärendehanteringssystem där man skapar, slutför och tar bort arbets
 - [Loggning](#loggning)
 - [Monitorering](#monitorering)
 - [Incident: lagringsfel](#incident-lagringsfel)
+- [Analys och reflektion](#analys-och-reflektion)
 - [Projektstruktur](#projektstruktur)
 
 ## Funktioner
@@ -406,6 +407,87 @@ Efter **Restore normal mode** skapades samma uppgift igen. Fyra saker bekräftad
 - Status är *Operational*, och loggen visar `[INFO] … Task created: "Write the report"`.
 
 ![Efter återställning](docs/screenshots/incident-resolved.png)
+
+## Analys och reflektion
+
+### Vilka typer av fel upptäcktes med enhetstester respektive E2E-tester?
+
+De flesta fel som testerna fångade var **avsiktligt inlagda**. Varje test kontrollerades genom att tillfälligt förstöra koden det skyddar (se [Fångar testerna verkligen fel?](#fångar-testerna-verkligen-fel) och [Fångar VG-testerna verkligen fel?](#fångar-vg-testerna-verkligen-fel)). Felen delade sig tydligt i två sorter:
+
+| | Enhetstester (Vitest) | E2E-tester (Playwright) |
+|---|---|---|
+| **Typ av fel** | Logikfel i en enskild funktion | Fel i hur delarna hänger ihop, sett från användaren |
+| **Exempel som fångades** | Titelkontrollen borttagen, `trim()` borttaget, `deleteTask` filtrerade fel, `countCompleted` räknade alla, fel nyckel i localStorage, trasig data loggades inte, grundorsaken (`cause`) tappades bort | Bockknappen ändrade inte status, soptunnan tog inte bort, uppgifter försvann vid omladdning, felmeddelandet visades inte, felräknaren ökade inte |
+| **Vad testet sa** | Exakt rad och värde, t.ex. `expected '  Learn Vitest  ' to be 'Learn Vitest'` på `tasks.test.ts:45` | Vad användaren skulle ha sett, t.ex. att en uppgift med bara mellanslag gick att skapa |
+| **Tid** | Under en sekund för alla 17 | Några sekunder per test |
+
+Två iakttagelser:
+
+- **Vissa fel kan bara E2E-testerna hitta.** När bockknappen slutade ändra status var alla enhetstester fortfarande gröna, eftersom funktionen `setTaskStatus` fungerade. Felet låg i hur knappen använde den. Omvänt pekade E2E-testerna aldrig ut *vilken rad* som var fel.
+- **E2E-sviten fångar också byggfel.** Under ett av försöken att förstöra koden blev det ett TypeScript-fel, och Playwright stoppade med `webServer was not able to start` innan något test hann köras. Eftersom E2E-testerna bygger appen först får man den kontrollen gratis.
+
+I [körning #2 i GitHub Actions](#genomförd-körning-misslyckad-avsiktlig) fångades samma bugg av båda sviterna. Det visar hur de kompletterar varandra: enhetstestet säger *var*, E2E-testet säger *vad det betyder för användaren*.
+
+Några riktiga problem upptäcktes inte av testerna utan vid manuell kontroll i webbläsaren under utvecklingen. Fel vid sidladdning loggades två gånger i dev-läge (React StrictMode), och misslyckade statusändringar och borttagningar försvann först helt tyst. Båda rättades, men det visar att automatiska tester inte ersätter att faktiskt titta på appen.
+
+### Hur hjälpte loggningen till att identifiera incidenten?
+
+Loggen gav svar på tre frågor som varken användaren eller monitoreringen kunde besvara:
+
+```
+[WARN] 22:01:08 - Incident simulation enabled: saving tasks will fail
+[ERROR] 22:01:08 - Failed to save task: "Write the report" - Failed to save tasks to localStorage (QuotaExceededError: Simulated incident: localStorage is unavailable)
+```
+
+- **Vad** misslyckades: att spara uppgiften "Write the report", inte att skapa den. Valideringen gick igenom.
+- **Varför:** `QuotaExceededError`, alltså att lagringen inte tog emot data. Utan grundorsaken inom parentes hade raden bara sagt "Failed to save task" och lämnat orsaken öppen. Därför lades `describeError` till, som tar fram felet som låg bakom.
+- **När**, och vad som hände strax före: WARN-raden har samma tidsstämpel, så sambandet mellan ändringen och felet syns direkt. I en riktig incident är frågan "vad ändrades precis innan?" ofta den viktigaste.
+
+Loggnivåerna gjorde det också lätt att skilja normala händelser (INFO) från avsiktliga avvikelser (WARN) och fel (ERROR).
+
+### Vad kunde man se i monitoreringsinformationen?
+
+| | Före | Under incidenten | Efter återställning |
+|---|---|---|---|
+| Tasks created | 3 | 3 | 4 |
+| Errors | 0 | **1** (röd) | 1 |
+| Status | Operational | **Incident: saving fails** | Operational |
+
+Monitoreringen **upptäckte** problemet utan att man behövde öppna konsolen. Felräknaren blev röd och pricken på den hopfällda panelen bytte färg. Att *Tasks created* stod still medan ett försök gjordes visade att uppgiften verkligen inte sparades. Panelens senaste loggrader gjorde att orsaken också gick att se direkt.
+
+Två begränsningar blev tydliga:
+
+- **Räknarna är totaler, inte takt.** Man ser *att* det har blivit 1 fel, men inte om felen kommer nu eller kom för en timme sedan.
+- **Användarfel och systemfel räknas ihop.** En tom titel ökar också *Errors*. I den här appen är det enkelt att hålla isär, men i ett större system skulle det dölja verkliga problem bakom vanliga inmatningsmisstag.
+
+### Hur verifierades att problemet var löst?
+
+1. **Manuellt:** efter *Restore normal mode* skapades samma uppgift igen. Den syntes i listan, *Tasks created* gick från 3 till 4, *Errors* stod kvar på 1, statusen blev *Operational* och loggen visade `[INFO] … Task created: "Write the report"`. Uppgiften fanns kvar efter omladdning, alltså var den verkligen sparad.
+2. **Automatiskt:** hela förloppet är ett E2E-test (`storage incident: the failed save is logged and counted, and the app recovers`). Testet aktiverar felet, kontrollerar loggraden och räknarna, återställer, sparar igen och laddar om. Återhämtningen i lagringslagret testas också som enhetstest.
+3. **Varje push:** båda testerna körs i GitHub Actions. Om någon senare ändring gör att appen inte återhämtar sig efter ett lagringsfel blir körningen röd.
+
+Det viktiga var att upprepa **exakt samma handling** som misslyckades och kontrollera att den nu lyckas, och dessutom att den inte gav några nya fel.
+
+### Hur kan testningen och monitoreringen förbättras i ett större system?
+
+**Testning**
+
+- **Fler testnivåer.** Med en backend behövs integrationstester mot en riktig testdatabas, och kontraktstester mellan frontend och API, mellan enhetstesterna och E2E-testerna.
+- **Fler webbläsare.** Playwright kan köra samma tester i Firefox och WebKit (Safari). Här körs bara Chromium.
+- **Kodtäckning med gräns.** Mät täckning i CI och låt körningen bli röd om den sjunker. Hög täckning betyder inte bra tester, men låg täckning visar var det saknas tester.
+- **Tillgänglighetstester.** Eftersom testerna redan hittar element via roller och etiketter är steget kort till automatiska kontroller med t.ex. axe.
+- **Skyddad `main`-branch.** Kräv att Actions-körningen är grön innan en pull request får mergas, så att röd kod aldrig når `main`.
+- **Smoke tests efter deploy** som snabbt kontrollerar att det viktigaste fungerar i produktion, och automatisk rollback om de fallerar.
+- **Bevaka flaky tester.** Om ett test bara går igenom efter omkörning ska det märkas och åtgärdas, annars slutar teamet lita på sviten.
+
+**Monitorering och loggning**
+
+- **Central loggning.** Loggar i webbläsarens konsol försvinner när fliken stängs. I ett riktigt system skickas de till en tjänst (t.ex. Sentry, Grafana Loki eller Datadog), strukturerade som JSON med tidsstämpel, nivå, tjänst och ett request-id som kopplar ihop loggar från flera delar.
+- **Takt i stället för totaler:** fel per minut och andel misslyckade sparningar över tid, visade som grafer.
+- **Larm** när felandelen är hög under flera minuter, i stället för att förlita sig på att någon tittar i en panel. Larmen ska kopplas till symptom som kräver åtgärd, annars uppstår larmtrötthet.
+- **Separata kategorier** för användarfel (validering) och systemfel (lagring, nätverk), så att de inte döljer varandra.
+- **Personuppgifter i loggen.** Appen loggar uppgifternas titlar, och en titel kan innehålla personuppgifter. I ett riktigt system bör man logga id i stället för text och bestämma hur länge loggar sparas och vem som får läsa dem.
+- **Incidentprocess:** en checklista för vanliga fel, en tidslinje under incidenten och en genomgång efteråt där man skriver ett test som återskapar felet. Det sista gjordes här, men i liten skala.
 
 ## Projektstruktur
 
