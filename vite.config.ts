@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -9,4 +10,8 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react(), tailwindcss()],
+  test: {
+    // Unit tests only; Playwright's E2E tests live in e2e/ and run separately.
+    include: ['src/**/*.test.{ts,tsx}'],
+  },
 })
