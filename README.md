@@ -1,5 +1,7 @@
 # Task Manager
 
+[![Tests](https://github.com/tjrnstrm/iths-slcm-ex2/actions/workflows/tests.yml/badge.svg)](https://github.com/tjrnstrm/iths-slcm-ex2/actions/workflows/tests.yml)
+
 Ett enkelt ärendehanteringssystem där man skapar, slutför och tar bort arbetsuppgifter. Utöver själva appen innehåller projektet automatiserade enhetstester (Vitest) och E2E-tester (Playwright), loggning, en monitoreringspanel och en inbyggd incidentsimulering för att öva på att upptäcka och åtgärda fel.
 
 ![Task Manager](docs/screenshots/app.png)
@@ -11,6 +13,8 @@ Ett enkelt ärendehanteringssystem där man skapar, slutför och tar bort arbets
 - [Kom igång](#kom-igång)
 - [Köra testerna](#köra-testerna)
 - [Testresultat](#testresultat)
+- [VG: ytterligare tester](#vg-ytterligare-tester)
+- [GitHub Actions](#github-actions)
 - [Loggning](#loggning)
 - [Monitorering](#monitorering)
 - [Incident: lagringsfel](#incident-lagringsfel)
@@ -90,6 +94,8 @@ Inga manuella steg behövs. Playwright bygger appen och startar den själv på p
 
 ## Testresultat
 
+Det här avsnittet visar G-delens tester. VG-testerna och den fullständiga sviten (17 enhetstester och 7 E2E-tester) finns under [VG: ytterligare tester](#vg-ytterligare-tester).
+
 ### Enhetstester: 10 av 10 godkända
 
 ```
@@ -148,6 +154,134 @@ Ett test som aldrig kan bli rött testar ingenting, så båda sviterna kontrolle
 - I appen fick bockknappen sluta ändra status och soptunnan sluta ta bort. E2E-testerna för att slutföra och ta bort blev röda, men testet för att skapa var fortfarande grönt.
 
 Koden återställdes efteråt och alla tester blev gröna igen.
+
+## VG: ytterligare tester
+
+G-testerna kontrollerar att det fungerar när allt går rätt. VG-testerna kontrollerar vad som händer när det inte gör det. De valdes utifrån fyra frågor:
+
+| Fråga | Krav i uppgiften | Enhetstester | E2E-tester |
+|---|---|---|---|
+| Vad händer om användaren skriver fel? | Tomma eller ogiltiga inmatningar | 2 | 1 |
+| Finns datan kvar efter omladdning? | Uppgifter kvar efter siduppdatering | 1 | 1 |
+| Vad händer när sparandet misslyckas? | Fel vid lagring | 2 | 1 |
+| Vilka konstiga lägen kan uppstå? | Ytterligare gränsfall | 2 | 1 |
+
+Totalt 7 nya enhetstester och 4 nya E2E-tester (kravet är minst 3 respektive 2).
+
+### Nya enhetstester och motivering
+
+| Test | Fil | Varför det är valt |
+|---|---|---|
+| `rejects a title that only contains whitespace` | `tasks.test.ts` | "   " ser ifyllt ut men är tomt. Det är den vanligaste vägen förbi en enkel `if (!title)`. |
+| `trims surrounding whitespace from title and description` | `tasks.test.ts` | Mellanslag som skrivits av misstag ska inte sparas. Testet skyddar mot att `trim()` tas bort. |
+| `leaves the list unchanged when the id does not exist` | `tasks.test.ts` | Ett gammalt id, t.ex. från en annan flik, får inte ändra någon annan uppgift. |
+| `loads exactly the tasks that were saved` | `storage.test.ts` | Det som sparas måste komma tillbaka oförändrat. Det är grunden för att uppgifterna överlever en omladdning. |
+| `returns an empty list and logs an ERROR when stored data is corrupt` | `storage.test.ts` | Trasig data får inte krascha appen, och felet ska synas i loggen. |
+| `throws a StorageError with the original cause when localStorage fails` | `storage.test.ts` | Ett riktigt `QuotaExceededError` fångas, och grundorsaken följer med till loggen. |
+| `fails to save during the simulated incident and recovers afterwards` | `storage.test.ts` | Incidenten stoppar sparandet, och efter återställning fungerar det igen. |
+
+Vitest körs i Node, som saknar localStorage. `storage.test.ts` ersätter den därför med en version i minnet (`vi.stubGlobal`) och spelar in konsolanropen (`vi.spyOn(console, "error")`), så att testet kan kontrollera att felet loggades.
+
+### Nya E2E-tester och motivering
+
+| Test | Varför det är valt |
+|---|---|
+| `keeps tasks and their status after a page reload` | Det enda sättet att bevisa att localStorage används hela vägen. Statusen ska också överleva omladdningen. |
+| `rejects empty and whitespace-only titles without creating a task` | Användaren ser felet, modalen ligger kvar, ingen uppgift skapas och båda försöken räknas som fel i monitoreringen. |
+| `storage incident: the failed save is logged and counted, and the app recovers` | Hela incidentflödet från uppgiften, automatiserat: aktivera felet, försök spara, kontrollera ERROR-raden i konsolen och panelen och att felräknaren ökar, återställ och spara igen. |
+| `starts with an empty list and records the error when stored data is corrupt` | Trasig data vid start ger en tom lista i stället för en vit sida, och felet räknas. |
+
+Testerna ligger i `e2e/edge-cases.spec.ts`. De använder `page.reload()` för omladdning, `page.on("console")` för att läsa konsolens loggrader och `page.addInitScript()` för att lägga in trasig data innan appen startar.
+
+### Fullständigt testresultat: 17 enhetstester och 7 E2E-tester
+
+```
+ ✓ src/lib/logger.test.ts > logger > formats time as HH:MM:SS with leading zeros
+ ✓ src/lib/logger.test.ts > logger > writes INFO lines with timestamp and message to console.info
+ ✓ src/lib/logger.test.ts > logger > writes ERROR lines to console.error and passes the original error along
+ ✓ src/lib/monitor.test.ts > monitor > counts only ERROR log entries as errors
+ ✓ src/lib/monitor.test.ts > monitor > persists counters so a new monitor (after reload) continues from them
+ ✓ src/lib/tasks.test.ts > createTask > creates a task with the given title and description, status In progress
+ ✓ src/lib/tasks.test.ts > createTask > throws a ValidationError when the title is missing
+ ✓ src/lib/tasks.test.ts > createTask > rejects a title that only contains whitespace
+ ✓ src/lib/tasks.test.ts > createTask > trims surrounding whitespace from title and description
+ ✓ src/lib/tasks.test.ts > completeTask > changes the status of the matching task to Completed and leaves others untouched
+ ✓ src/lib/tasks.test.ts > completeTask > leaves the list unchanged when the id does not exist
+ ✓ src/lib/tasks.test.ts > deleteTask > removes the task with the given id from the list
+ ✓ src/lib/tasks.test.ts > countCompleted > counts only tasks with status Completed
+ ✓ src/lib/storage.test.ts > storage > loads exactly the tasks that were saved
+ ✓ src/lib/storage.test.ts > storage > returns an empty list and logs an ERROR when stored data is corrupt
+ ✓ src/lib/storage.test.ts > storage > throws a StorageError with the original cause when localStorage fails
+ ✓ src/lib/storage.test.ts > storage > fails to save during the simulated incident and recovers afterwards
+
+ Test Files  4 passed (4)
+      Tests  17 passed (17)
+```
+
+```
+  ✓  [chromium] › e2e/tasks.spec.ts › creates a task and shows it in the list
+  ✓  [chromium] › e2e/tasks.spec.ts › completes a task and shows the Completed status
+  ✓  [chromium] › e2e/tasks.spec.ts › deletes a task so it is no longer shown
+  ✓  [chromium] › e2e/edge-cases.spec.ts › keeps tasks and their status after a page reload
+  ✓  [chromium] › e2e/edge-cases.spec.ts › rejects empty and whitespace-only titles without creating a task
+  ✓  [chromium] › e2e/edge-cases.spec.ts › storage incident: the failed save is logged and counted, and the app recovers
+  ✓  [chromium] › e2e/edge-cases.spec.ts › starts with an empty list and records the error when stored data is corrupt
+  7 passed
+```
+
+### Fångar VG-testerna verkligen fel?
+
+Varje nytt test kontrollerades genom att tillfälligt förstöra den kod det skyddar:
+
+| Förstörd kod | Tester som blev röda |
+|---|---|
+| `trim()` borttaget i `createTask` | whitespace-titel och trimning (enhet), tomma titlar (E2E) |
+| Sparar under fel nyckel i localStorage | sparad = laddad (enhet), omladdning och incident (E2E) |
+| Trasig data loggas inte | trasig data (enhet och E2E) |
+| Incidentflaggan ignoreras | incident (enhet och E2E) |
+| Grundorsaken (`cause`) tappas bort | StorageError med cause (enhet) |
+
+G-testerna förblev gröna hela tiden, eftersom de testar annat. Testet för ett okänt id gick inte att få rött med en rimlig ändring som bara det testet märkte. Det dokumenterar ett beteende som redan fungerar.
+
+## GitHub Actions
+
+Workflowet [`.github/workflows/tests.yml`](.github/workflows/tests.yml) körs vid varje push till alla brancher, vid pull requests mot `main` och manuellt via *Run workflow*. Det har två jobb som körs parallellt:
+
+| Jobb | Steg |
+|---|---|
+| **Unit tests (Vitest)** | `npm ci` → `npm run lint` → `npm test` |
+| **E2E tests (Playwright)** | `npm ci` → `npx playwright install --with-deps chromium` → `npm run test:e2e` → laddar upp HTML-rapporten som artefakt |
+
+Om ett enda test misslyckas avslutas steget med en felkod. Jobbet blir då rött, och därmed hela körningen. Statusen syns på flera ställen:
+
+- **Märket** överst i den här README:n är grönt eller rött beroende på senaste körningen på `main`.
+- **Actions-fliken** visar en grön bock eller ett rött kryss för varje körning och varje jobb.
+- **Commit-listan** på GitHub har samma bock eller kryss bredvid varje commit.
+- **Felannoteringar:** Vitest och Playwright skriver felen direkt på körningens sammanfattningssida, med förväntat och faktiskt värde och vilken rad i testet som föll.
+- **Playwright-rapporten** laddas upp som artefakt (`playwright-report`) även när testerna misslyckas, med skärmbild av varje fel.
+
+På CI kör Playwright om ett misslyckat test upp till två gånger och sparar en trace vid omkörning, så att tillfälliga fel kan skiljas från riktiga.
+
+### Genomförd körning: lyckad
+
+[Körning #1](https://github.com/tjrnstrm/iths-slcm-ex2/actions/runs/46313444017) startades av pushen som lade till workflowet på `main`. Båda jobben gick igenom: 17 av 17 enhetstester och 7 av 7 E2E-tester.
+
+![Lyckad körning i GitHub Actions](docs/screenshots/actions-run-passed.png)
+
+### Genomförd körning: misslyckad (avsiktlig)
+
+För att visa hur ett misslyckande ser ut pushades en avsiktligt trasig commit till branchen `demo/failing-test`, där `trim()` tagits bort ur `createTask`. Den har aldrig mergats till `main`. [Körning #2](https://github.com/tjrnstrm/iths-slcm-ex2/actions/runs/46313577481) blev röd i båda jobben:
+
+- **Unit tests:** 2 av 17 föll, `rejects a title that only contains whitespace` och `trims surrounding whitespace from title and description`. Annoteringen på sammanfattningssidan visar exakt vad som var fel:
+  ```
+  AssertionError: expected '  Learn Vitest  ' to be 'Learn Vitest'
+   ❯ src/lib/tasks.test.ts:45:24
+  ```
+- **E2E tests:** `rejects empty and whitespace-only titles without creating a task` föll i alla tre försöken, och de övriga 6 gick igenom.
+
+![Misslyckad körning i GitHub Actions](docs/screenshots/actions-run-failed.png)
+
+Samma bugg fångades alltså av både enhetstesterna och E2E-testerna, men på olika sätt. Enhetstestet pekade ut exakt rad och värde. E2E-testet visade vad användaren skulle ha sett: en uppgift med bara mellanslag gick att skapa.
 
 ## Loggning
 
@@ -290,7 +424,10 @@ src/
     TaskList.tsx        En lista med uppgifter
     MonitoringPanel.tsx Monitoreringspanelen
 e2e/
-  tasks.spec.ts         E2E-tester (Playwright)
+  tasks.spec.ts         E2E-tester för G-flödena (Playwright)
+  edge-cases.spec.ts    E2E-tester för VG: omladdning, ogiltig inmatning, lagringsfel
+.github/workflows/
+  tests.yml             GitHub Actions: enhetstester och E2E-tester vid varje push
 docs/screenshots/       Skärmbilder som används i README:n
 playwright.config.ts    Playwright-konfiguration, bygger och startar appen själv
 ```
