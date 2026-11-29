@@ -31,6 +31,20 @@ describe("createTask", () => {
     expect(() => createTask("", "No title")).toThrow(ValidationError);
     expect(() => createTask("", "No title")).toThrow("Title is required");
   });
+
+  // VG: empty/invalid input. A title of only spaces looks filled in but is empty.
+  it("rejects a title that only contains whitespace", () => {
+    expect(() => createTask("   ")).toThrow(ValidationError);
+    expect(() => createTask("\t\n ")).toThrow(ValidationError);
+  });
+
+  // VG: edge case. Accidental spaces should not end up in the saved task.
+  it("trims surrounding whitespace from title and description", () => {
+    const task = createTask("  Learn Vitest  ", "  Write unit tests \n");
+
+    expect(task.title).toBe("Learn Vitest");
+    expect(task.description).toBe("Write unit tests");
+  });
 });
 
 describe("completeTask", () => {
@@ -43,6 +57,13 @@ describe("completeTask", () => {
     expect(result.find((t) => t.id === second.id)?.status).toBe(STATUS.IN_PROGRESS);
     // The original list is not mutated.
     expect(first.status).toBe(STATUS.IN_PROGRESS);
+  });
+
+  // VG: edge case. A stale id (e.g. a task deleted in another tab) must not change anything.
+  it("leaves the list unchanged when the id does not exist", () => {
+    const tasks = makeTasks([STATUS.IN_PROGRESS, STATUS.DONE]);
+
+    expect(completeTask(tasks, "does-not-exist")).toEqual(tasks);
   });
 });
 
