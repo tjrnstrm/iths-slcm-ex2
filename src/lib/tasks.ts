@@ -24,7 +24,7 @@ export class ValidationError extends Error {
 }
 
 export function createTask(title: string, description = ""): Task {
-  const trimmedTitle = title.trim();
+  const trimmedTitle = title; // DEMO: trim() removed on purpose to show a failing CI run
   if (!trimmedTitle) {
     throw new ValidationError("Title is required");
   }
