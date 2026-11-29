@@ -10,6 +10,8 @@ import {
 } from "../lib/tasks";
 import { loadTasks, saveTasks } from "../lib/storage";
 import { logger } from "../lib/logger";
+import { monitor } from "../lib/monitor";
+import MonitoringPanel from "./MonitoringPanel";
 import TaskModal from "./TaskModal";
 import TaskList from "./TaskList";
 
@@ -17,6 +19,13 @@ import TaskList from "./TaskList";
 // initializer: React StrictMode calls initializers twice in development,
 // which would log any load error twice.
 const initialTasks = loadTasks();
+
+// "StorageError: Failed to save … (QuotaExceededError: …)" for the log line.
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = err.cause instanceof Error ? ` (${err.cause.name}: ${err.cause.message})` : "";
+  return `${err.message}${cause}`;
+}
 
 const sectionHeadingClass = "mb-2 text-xs font-medium uppercase tracking-wider";
 
@@ -45,10 +54,11 @@ export default function Home() {
     try {
       commit(addTask(tasks, task));
     } catch (err) {
-      logger.error(`Failed to save task: "${task.title}"`, err);
+      logger.error(`Failed to save task: "${task.title}" - ${describeError(err)}`, err);
       throw new Error("Could not save the task. Please try again.", { cause: err });
     }
     logger.info(`Task created: "${task.title}"`);
+    monitor.recordTaskCreated();
   }
 
   function handleToggle(id: string) {
@@ -58,7 +68,7 @@ export default function Home() {
     try {
       commit(setTaskStatus(tasks, id, next));
     } catch (err) {
-      logger.error(`Failed to update task status: "${task.title}"`, err);
+      logger.error(`Failed to update task status: "${task.title}" - ${describeError(err)}`, err);
       setActionError("Could not update the task. Please try again.");
       return;
     }
@@ -72,7 +82,7 @@ export default function Home() {
     try {
       commit(deleteTask(tasks, id));
     } catch (err) {
-      logger.error(`Failed to delete task: "${task.title}"`, err);
+      logger.error(`Failed to delete task: "${task.title}" - ${describeError(err)}`, err);
       setActionError("Could not delete the task. Please try again.");
       return;
     }
@@ -143,6 +153,8 @@ export default function Home() {
           )}
         </div>
       )}
+
+      <MonitoringPanel />
 
       <TaskModal open={modalOpen} onClose={() => setModalOpen(false)} onCreate={handleCreate} />
     </>

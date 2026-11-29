@@ -1,3 +1,4 @@
+import { isSaveFailureSimulated } from "./incident";
 import { logger } from "./logger";
 import type { Task } from "./tasks";
 
@@ -35,6 +36,10 @@ export function loadTasks(): Task[] {
 
 export function saveTasks(tasks: Task[]): void {
   try {
+    if (isSaveFailureSimulated()) {
+      // Same error a full or blocked localStorage would throw.
+      throw new DOMException("Simulated incident: localStorage is unavailable", "QuotaExceededError");
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   } catch (err) {
     // Callers decide what the failed action was and log it with context.
